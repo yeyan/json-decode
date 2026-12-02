@@ -27,31 +27,22 @@ structure DecodeCtx where
 inductive DecodeError.Kind where
   | missing (name : String)
   | outOfBound (i : Nat)
-  | wrongType (expecting : String)
+  | wrongType (expecting : String) (got : String)
   | invalid (reason : String)
   deriving Repr, BEq
 
 structure DecodeError where
-  ctx : DecodeCtx
+  path : Path
   kind : DecodeError.Kind
 
-
 private def DecodeError.render (err : DecodeError) : String :=
-  let pre := s!"at {err.ctx.path} "
+  let pre := s!"at {err.path} "
   pre ++
     match err.kind with
     | .missing name => s!"field {name} not found"
     | .outOfBound i => s!"index {i} out of bound"
-    | .wrongType expecting => s!"expecting {expecting} but got {kind err.ctx.json}"
+    | .wrongType expecting got => s!"expecting {expecting} but got {got}"
     | .invalid reason => s!"invalid: {reason}"
-where
-  kind : Json -> String
-  | .null => "null"
-  | .bool _ => "bool"
-  | .num _ => "number"
-  | .str _ => "string"
-  | .arr _ => "array"
-  | .obj _ => "object"
 
 instance : ToString DecodeError where
   toString := DecodeError.render

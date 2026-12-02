@@ -22,7 +22,7 @@ def okEq [BEq α] (r : Except DecodeError α) (expected : α) : Bool :=
 def errIs (r : Except DecodeError α) (kind : DecodeError.Kind) (path : String) : Bool :=
   match r with
   | .ok _ => false
-  | .error e => e.kind == kind && toString e.ctx.path == path
+  | .error e => e.kind == kind && toString e.path == path
 
 /-- Failed with exactly this rendered message. -/
 def errMsg (r : Except DecodeError α) (msg : String) : Bool :=
@@ -35,34 +35,33 @@ open Decoder
 /-! ## Primitives -/
 
 #guard okEq (decode str (j "\"hi\"")) "hi"
-#guard errIs (decode str (j "1")) (.wrongType "string") "$"
+#guard errIs (decode str (j "1")) (.wrongType "string" "number") "$"
 
 #guard okEq (decode int (j "5")) (5 : Int)
 #guard okEq (decode int (j "-3")) (-3 : Int)
-#guard errIs (decode int (j "\"x\"")) (.wrongType "integer") "$"
+#guard errIs (decode int (j "\"x\"")) (.wrongType "integer" "string") "$"
 -- Documents current behaviour: numbers with a fractional/exponent part are rejected.
 #guard errIs (decode int (j "5.5")) (.invalid "expecting an integer") "$"
 
 #guard okEq (decode nat (j "7")) (7 : Nat)
 #guard okEq (decode nat (j "0")) (0 : Nat)
 #guard errIs (decode nat (j "-1")) (.invalid "expecting a non-negative integer") "$"
-#guard errIs (decode nat (j "true")) (.wrongType "number") "$"
+#guard errIs (decode nat (j "true")) (.wrongType "number" "bool") "$"
 
 #guard okEq (decode float (j "1.5")) (1.5 : Float)
 #guard okEq (decode float (j "2")) (2.0 : Float)
-#guard errIs (decode float (j "null")) (.wrongType "float") "$"
+#guard errIs (decode float (j "null")) (.wrongType "float" "null") "$"
 
 /-! ## field -/
-
 #guard okEq (decode (field "a" int) (j "{\"a\": 1}")) (1 : Int)
 #guard errIs (decode (field "b" int) (j "{\"a\": 1}")) (.missing "b") "$"
-#guard errIs (decode (field "a" int) (j "[1]")) (.wrongType "object") "$"
-#guard errIs (decode (field "a" int) (j "{\"a\": \"x\"}")) (.wrongType "integer") "$.a"
+#guard errIs (decode (field "a" int) (j "[1]")) (.wrongType "object" "array") "$"
+#guard errIs (decode (field "a" int) (j "{\"a\": \"x\"}")) (.wrongType "integer" "string") "$.a"
 
 -- nested paths
 #guard okEq (decode (field "a" (field "b" int)) (j "{\"a\":{\"b\":1}}")) (1 : Int)
 #guard errIs (decode (field "a" (field "b" int)) (j "{\"a\":{\"b\":\"x\"}}"))
-  (.wrongType "integer") "$.a.b"
+  (.wrongType "integer" "string") "$.a.b"
 #guard errIs (decode (field "a" (field "b" int)) (j "{\"a\":{}}")) (.missing "b") "$.a"
 
 /-! ## optField -/
@@ -71,25 +70,25 @@ open Decoder
 #guard okEq (decode (optField "x" int) (j "{}")) (none : Option Int)
 #guard okEq (decode (optField "x" int) (j "{\"x\": null}")) (none : Option Int)
 -- present but wrong type must be an error, not silently `none`
-#guard errIs (decode (optField "x" int) (j "{\"x\": \"s\"}")) (.wrongType "integer") "$.x"
-#guard errIs (decode (optField "x" int) (j "[]")) (.wrongType "object") "$"
+#guard errIs (decode (optField "x" int) (j "{\"x\": \"s\"}")) (.wrongType "integer" "string") "$.x"
+#guard errIs (decode (optField "x" int) (j "[]")) (.wrongType "object" "array") "$"
 
 /-! ## index -/
 
 #guard okEq (decode (index 1 int) (j "[10, 20]")) (20 : Int)
 #guard errIs (decode (index 2 int) (j "[10, 20]")) (.outOfBound 2) "$"
-#guard errIs (decode (index 1 int) (j "[10, \"x\"]")) (.wrongType "integer") "$[1]"
+#guard errIs (decode (index 1 int) (j "[10, \"x\"]")) (.wrongType "integer" "string") "$[1]"
 -- Requires `index` to check for an array first (see the suggested fix):
-#guard errIs (decode (index 0 int) (j "{\"a\": 1}")) (.wrongType "array") "$"
+#guard errIs (decode (index 0 int) (j "{\"a\": 1}")) (.wrongType "array" "object") "$"
 
 /-! ## array -/
 
 #guard okEq (decode (array int) (j "[1,2,3]")) (#[1, 2, 3] : Array Int)
 #guard okEq (decode (array int) (j "[]")) (#[] : Array Int)
-#guard errIs (decode (array int) (j "{}")) (.wrongType "array") "$"
-#guard errIs (decode (array int) (j "[1,\"x\",3]")) (.wrongType "integer") "$[1]"
+#guard errIs (decode (array int) (j "{}")) (.wrongType "array" "object") "$"
+#guard errIs (decode (array int) (j "[1,\"x\",3]")) (.wrongType "integer" "string") "$[1]"
 #guard errIs (decode (field "xs" (array (field "n" int))) (j "{\"xs\":[{\"n\":1},{\"n\":\"a\"}]}"))
-  (.wrongType "integer") "$.xs[1].n"
+  (.wrongType "integer" "string") "$.xs[1].n"
 #guard errIs (decode (field "xs" (array (field "n" int))) (j "{\"xs\":[{\"n\":1},{}]}"))
   (.missing "n") "$.xs[1]"
 
@@ -101,7 +100,7 @@ def nonEmpty (s : String) : Except String Nat :=
 #guard okEq (decode (parse nonEmpty str) (j "\"abc\"")) (3 : Nat)
 #guard errIs (decode (parse nonEmpty str) (j "\"\"")) (.invalid "empty") "$"
 -- inner decoder failure passes through unchanged
-#guard errIs (decode (parse nonEmpty str) (j "1")) (.wrongType "string") "$"
+#guard errIs (decode (parse nonEmpty str) (j "1")) (.wrongType "string" "number") "$"
 
 /-! ## orNone -/
 
@@ -109,9 +108,8 @@ def nonEmpty (s : String) : Except String Nat :=
 #guard okEq (decode (orNone int) (j "\"x\"")) (none : Option Int)
 
 /-! ## decode with a starting path -/
-
-#guard errIs (decode int (j "\"x\"") [.key "root"]) (.wrongType "integer") "$.root"
-#guard errIs (decode int (j "\"x\"") [.idx 0, .key "root"]) (.wrongType "integer") "$.root[0]"
+#guard errIs (decode int (j "\"x\"") [.key "root"]) (.wrongType "integer" "string") "$.root"
+#guard errIs (decode int (j "\"x\"") [.idx 0, .key "root"]) (.wrongType "integer" "string") "$.root[0]"
 
 /-! ## Error rendering -/
 
