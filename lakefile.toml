@@ -1,13 +1,13 @@
 name = "json-decode"
 version = "0.1.0"
 defaultTargets = ["Main"]
-testDriver = "Tests"
+testDriver = "JsonDecoderTests"
 
 [[lean_lib]]
 name = "JsonDecoder"
 
 [[lean_lib]]
-name = "Tests"
+name = "JsonDecoderTests"
 globs = ["Tests.+"]
 
 [[require]]
